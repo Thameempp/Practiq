@@ -12,3 +12,4 @@ anyio
 uvicorn
 python-multipart
 pydantic
+langgraph>=1.2.12,<2

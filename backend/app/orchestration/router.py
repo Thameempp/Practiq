@@ -9,13 +9,18 @@ from app.orchestration.verification_workflow import verify_answer
 from app.orchestration.structure_workflow import answer_structure
 from app.services.summary.budget import summary_timeout
 
-STREAMING_ACTIONS = frozenset({"summary", "document_qa", "cross_document_qa", "verify_answer", "document_structure"})
+STREAMING_ACTIONS = frozenset({"summary", "document_qa", "cross_document_qa", "verify_answer", "document_structure",
+                               "casual_chat"})
 MESSAGE_ACTIONS = frozenset({"clarification_required", "not_found", "processing", "no_documents", "unsupported_task"})
 
 
 def build_plan(decision, *, count=5, exclude_questions=()):
     if decision.action in MESSAGE_ACTIONS:
         return None
+    if decision.action == "casual_chat":
+        from app.services.generator import answer_casual_message
+        return ExecutionPlan((TaskSpec("casual_chat", lambda _: answer_casual_message(decision.question),
+                                       label="Casual reply"),))
     if decision.action not in STREAMING_ACTIONS | {"mcq"}:
         raise ValueError(f"Unsupported workflow: {decision.action}")
     if not decision.documents or any(doc.status != "ready" for doc in decision.documents):

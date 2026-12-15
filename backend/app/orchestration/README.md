@@ -15,7 +15,7 @@ else:
 
 | Module | Responsibility |
 | --- | --- |
-| `routing.py` | Intent, document scope, clarification and chapter resolution |
+| `routing.py` | LangGraph branches between casual chat and document requests, then resolves document scope and clarification |
 | `router.py` | Map supported actions to explicit task plans |
 | `orchestration.py` | Coordinate preparation, execution and structured MCQs |
 | `state.py` | Per-request/task statuses, evidence, output and timing |
@@ -28,6 +28,11 @@ else:
 | `service.py` | Thread-safe process lifetime and shutdown |
 
 `execution.py` supports callers with an existing RoutingDecision. Import the worker executor from `executor.py`.
+
+The `/ask` graph routes standalone greetings, thanks, and farewells to the existing
+Groq streaming client without PDF retrieval. Document questions, including requests
+with a greeting before them, use the document resolver. A document picker submission
+resumes clarification even if the selected title reads like a greeting.
 
 Independent tasks may run concurrently through `ExecutionPlan(max_concurrency=...)`. PDF summary plans stay sequential. Consolidation depends on every PDF summary succeeding; unrelated PDF summaries continue after a failure.
 

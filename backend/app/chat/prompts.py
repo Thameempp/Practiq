@@ -1,5 +1,10 @@
 NOT_FOUND_MESSAGE = "I cannot find that information in the document."
 
+CASUAL_CHAT_SYSTEM_PROMPT = (
+    "You are Practiq, a PDF study assistant. Reply to the user's casual message naturally and briefly. "
+    "If helpful, offer to help with their PDFs. Never claim to have read a PDF or include document citations."
+)
+
 QA_SYSTEM_PROMPT = (
     "You are a document question-answering assistant. Answer using only the supplied "
     "PDF evidence. Cite each supported claim immediately with [[source_id]], using ONLY "

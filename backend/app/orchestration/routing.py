@@ -1,5 +1,11 @@
-from app.documents import repository
+import re
+from typing import Literal, NotRequired, TypedDict
+
+from langgraph.graph import END, START, StateGraph
+
+from app.api.chat_schemas import QuestionRequest
 from app.chat.context import followup_documents
+from app.documents import repository
 from app.documents.clarification import pending_request, remember_selection, save_clarification
 from app.documents.conversation import clear_state, read_state
 from app.documents.resolver import resolve_documents, resolve_qa, selected
@@ -7,11 +13,52 @@ from app.documents.sections import section_range
 from app.documents.summary_scope import whole_document_summary
 from app.orchestration.decision import RoutingDecision
 from app.query.analyzer import analyze_query
+from app.query.schemas import QueryAnalysis
 from app.services.verification.routing import route_verification
 
 
-def route_request(request):
+GREETING = r"(?:hi|hello|hey)(?: there)?|good (?:morning|afternoon|evening)"
+THANKS = r"(?:thank you|thanks)(?: so much| very much| a lot| again| for (?:your|the) help)?|many thanks"
+HOW_ARE_YOU = r"how (?:are you|is it going)|how['’]s it going"
+CASUAL_MESSAGE = re.compile(
+    rf"(?:{GREETING})(?:[,!. ]+(?:{HOW_ARE_YOU}))?|{HOW_ARE_YOU}|{THANKS}"
+    r"|bye|goodbye|good night|see you(?: later)?|take care|you['’]re welcome",
+    re.IGNORECASE,
+)
+CASUAL_PREFIX = re.compile(
+    rf"^\s*(?:{GREETING}|{THANKS})[ \t]*(?:[,.!?:]+\s+|\n\s*)(?=\S)", re.IGNORECASE,
+)
+
+
+class RoutingState(TypedDict):
+    request: QuestionRequest
+    decision: NotRequired[RoutingDecision]
+
+
+def _choose_route(state: RoutingState) -> Literal["casual_chat", "resolve_document_request"]:
+    request = state["request"]
+    message = " ".join(request.question.split()).rstrip(".!? ")
+    if request.selection_id is None and CASUAL_MESSAGE.fullmatch(message):
+        return "casual_chat"
+    return "resolve_document_request"
+
+
+def _casual_chat(state: RoutingState):
+    return {"decision": RoutingDecision("casual_chat", state["request"].question, QueryAnalysis(intent="casual_chat"))}
+
+
+def _resolve_document_request(state: RoutingState):
+    return {"decision": _route_document_request(state["request"])}
+
+
+def _route_document_request(request: QuestionRequest):
     documents = repository.list_documents(request.knowledge_base_id, request.document_order)
+    # A greeting before a request should not hide an anchored command like "Summarize".
+    prefix = CASUAL_PREFIX.match(request.question) if request.selection_id is None else None
+    if prefix:
+        original = request.question.lstrip().casefold()
+        if not any(original.startswith(doc.filename.casefold()) for doc in documents):
+            request = request.model_copy(update={"question": request.question[prefix.end():]})
     current_analysis = analyze_query(request.question, has_documents=bool(documents))
     if current_analysis.intent == "verify_answer":
         return route_verification(request, current_analysis, documents)
@@ -62,3 +109,20 @@ def route_request(request):
         action = "document_structure"
     return RoutingDecision(action, question, analysis, chosen, page_range=bounds, scope=scope,
                            knowledge_base_wide=not is_summary and resolution.status == "all_documents")
+
+
+def _build_routing_graph():
+    graph = StateGraph(RoutingState)
+    graph.add_node("casual_chat", _casual_chat)
+    graph.add_node("resolve_document_request", _resolve_document_request)
+    graph.add_conditional_edges(START, _choose_route)
+    graph.add_edge("casual_chat", END)
+    graph.add_edge("resolve_document_request", END)
+    return graph.compile()
+
+
+routing_graph = _build_routing_graph()
+
+
+def route_request(request: QuestionRequest) -> RoutingDecision:
+    return routing_graph.invoke({"request": request})["decision"]

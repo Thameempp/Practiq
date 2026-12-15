@@ -5,7 +5,8 @@ from pydantic import BaseModel, Field
 
 class QueryAnalysis(BaseModel):
     intent: Literal["summarize_document", "summarize_all_documents", "document_qa",
-                    "cross_document_qa", "create_study_material", "verify_answer", "document_structure", "other"]
+                    "cross_document_qa", "create_study_material", "verify_answer", "document_structure",
+                    "casual_chat", "other"]
     document_scope: Literal["single", "all", "unspecified"] = "unspecified"
     document_reference: str | None = None
     summary_type: Literal["comprehensive", "key_points", "brief", "chapter"] = "comprehensive"

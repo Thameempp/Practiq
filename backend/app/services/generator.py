@@ -11,7 +11,7 @@ from app.orchestration.agent_activity import agent_activity
 from app.orchestration.errors import TaskCancelled, TaskDeadline
 from app.chat.budget import build_prompt
 from app.chat.llm import stream_answer
-from app.chat.prompts import NOT_FOUND_MESSAGE, QA_SYSTEM_PROMPT
+from app.chat.prompts import CASUAL_CHAT_SYSTEM_PROMPT, NOT_FOUND_MESSAGE, QA_SYSTEM_PROMPT
 from app.services.context import normalize_question
 from app.services.hierarchy import (
     build_scope_prompt,
@@ -23,6 +23,10 @@ from app.services.retrieval.topics import canonical_scope
 
 client = Groq(api_key=settings.GROQ_API_KEY)
 logger = logging.getLogger(__name__)
+
+
+def answer_casual_message(message: str):
+    return _stream_answer(CASUAL_CHAT_SYSTEM_PROMPT, message)
 
 
 def ask_pdf(
